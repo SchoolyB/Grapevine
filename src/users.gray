@@ -1,0 +1,36 @@
+import @os, @io, @random, @math
+import "./utils"
+
+using utils
+
+fn main(){
+    user, err = create_user_account()
+    if err != nil {println(err);exit()}
+    println(user)
+}
+
+//----------------CORE USER FUNCTIONS
+fn create_user_account() -> (User, Error) {
+    println("Please enter a username: ")
+
+    mut name = input()
+    if !user_name_is_valid(name) {
+        return User{}, error(.INVALID_USER_NAME, "Invalid username provided")
+    }
+
+    return User.create(name), nil
+}
+
+
+//----------------HELPERS
+fn user_name_is_valid(name string) -> bool {
+    mut isValid bool = true
+
+    if len(name) < 3 {isValid = false }
+    if len(name) > 32 {isValid = false}
+
+
+    return isValid
+}
+
+

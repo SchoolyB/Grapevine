@@ -1,0 +1,328 @@
+import @arrays, @random, @time
+
+const CONTENT_LENGTH_MAX i64 = 10000
+const User struct {
+    id i64
+    username string
+    password string
+    friendsList [User]
+    blockList [User]
+    autoContractSigningEnabled bool
+
+    private fn set_user_id(&u User) -> User{
+        u.id = random.rand_i64(math.MAX_I64 / 2, math.MAX_I64)
+        return u
+    }
+
+    fn create(name string = "") -> User{
+        if name == "" {
+            return make(User) //Lang level bug:
+            //Error message: in instantiation of generic function '.gray-lsp-76627-219-module_make' with T = .gray-lsp-76627-219-module_User
+            //Should mention that make() returns ^T not T so returning User(T) here is an error
+        }
+        //Bug: Getting:
+        //gray: internal compiler error while compiling 'src/users.gray': P0003: maximum recursion depth exceeded (10000 calls deep)
+        //gray: this is a bug in the Grayscale compiler, not in your program; please report it
+        //
+        //
+        //I think this is happening because I setting value of `id` to what set_user_id() returns but it returns type `user` NOT i64 which is what id expects
+        //Relevante code as follows:
+        //  private fn set_user_id(&u User) -> User{
+        //    u.id = random.rand_i64(math.MAX_I64 / 2, math.MAX_I64)
+        //    return u
+        //}
+        //mut u = User{id: set_user_id(u), username: name}
+        //OR the fact that I am declaring `u` and setting the id value for `u` at the same time is fucking it up. Possibly 2 bugs not being caught
+        ////I have indeed confirmed that declaring `u` and setting a value inside `u` on the same line was the casue of the bug.
+        //still need to handle the error in the Grayscale compilers properly
+
+        mut u = User{}
+        u = set_user_id(u)
+        u.username = name
+
+        return u
+    }
+
+    private fn are_friends(userA User, userB User) -> bool {
+        mut areFriends bool = false
+        if userA in userB.friendsList && userB in userA.friendsList {
+            areFriends = true
+        }
+
+        return areFriends
+    }
+
+    fn add_friend(&userA User, &userB User) -> Error {
+        mut err Error = nil
+
+        if !are_friends(userA, userB){
+            arrays.append(userA.friendsList, userB)
+            arrays.append(userB.friendsList, userA)
+        } otherwise {err = error(.USERS_ALREADY_FRIENDS, "User: ${userA.username} is already friends with ${userB.username}")}
+
+        return err
+    }
+
+    fn remove_friend(&userA User, &userB User) -> Error {
+        mut err Error = nil
+
+        if are_friends(userA, userB){
+            println("Removing user: ${userB.username} from your friends list")
+            arrays.remove(userA.friendsList, userB)
+            arrays.remove(userB.friendsList, userA)
+            println("Successfully removed user: ${userB.username} from your friends list")
+        } otherwise {err = error(.CANNOT_REMOVE_FROM_FRIENDS_LIST, "Cannot remove user: ${userB.username} from friends list as you are not friends currently")}
+
+        return err
+    }
+
+    fn fetch_friends_list(user User) -> [User] {
+        return user.friendsList
+    }
+
+    fn add_to_block_list(&blocker User, blockee User) -> (User, Error) {
+        mut err Error = nil
+
+        //Check #1 Already on block list?
+        if blockee in blocker.blockList {
+            println("User ${blockee.username} is already on your block list")
+            return blocker, error(.CANNOT_BLOCK_ALREADY_BLOCKED_USER,  "User ${blocker.username} Failed to block user ${blockee.username} as they are already blocked")
+        }
+        //TODO: Check #2: At some point going to need a check to make sure user exists
+        println("Are you sure you want to add user ${blockee.username} to your block list? y/n")
+        userInput = input()
+        if userInput == "y" {
+            println("Adding user: ${blockee.username} to your block list")
+            arrays.append(blocker.blockList, blockee)
+            println("User: ${blockee.username} has successfully been added to your block list")
+        } or userInput == "n" {
+            println("Canceling operation")
+            err = error(.OPERATION_CANCELED_BY_USER, "User: ${blocker.username} canceled operation to add ${blockee.username} to their block list")
+        }
+
+        return blocker, err
+    }
+
+    fn check_if_blocked(blocker User, blockee User) -> bool {
+        mut isBlocked bool = false
+        if blocker.blockList in blockee.blockList || blockee.blockList in blocker.blockList {
+            isBlocked = true
+        }
+
+        return isBlocked
+    }
+
+    fn remove_from_block_list(&blocker User, blockee User) -> (User, Error) {
+        mut err Error = nil
+        //First check if `blockee` actually on blockers block list
+        if check_if_blocked(blocker, blockee) {
+            println("Removing user: ${blockee.username} from your block list")
+            arrays.remove(blocker.blockList, blockee)
+            println("Successfully removed user: ${blockee.username} from your block list")
+        } otherwise {
+            println("Could not remove user: ${blockee.username} from you block list as they are not on it currently")
+            err =  error(.UNABLE_TO_REMOVE_FROM_BLOCK_LIST, "Failed to remove user: ${blockee.username} from blocklist as they are not on it currently")
+        }
+
+        return blocker, err
+    }
+}
+
+const Message struct {
+    id i64
+    sender, receiver User
+    content string
+
+    fn create() -> Message {
+        return Message{}
+    }
+
+    private fn set_message_id(&m Message) -> Message{
+        m.id = random.rand_i64(math.MAX_I64 / 2, math.MAX_I64)
+        return m
+    }
+
+    fn set_party(&m Message, party Party, sender User, receiver User) -> Message {
+        #strict
+        when party {
+            is .SENDER {
+                m.sender = sender
+            }
+            is .RECEIVER {
+                m.receiver = receiver
+            }
+        }
+
+        return m
+    }
+
+    private fn content_is_valid(m Message) -> (bool, Error) {
+        mut isValid bool = true
+        mut err Error = nil
+        if len(m.content) > CONTENT_LENGTH_MAX {isValid = false; err = error(.CONTENT_TOO_LONG, "Provided content in message is longer than the max: ${CONTENT_LENGTH_MAX}")}
+        return isValid, err
+        //TODO: Add more content checks
+    }
+
+    fn set_content(&m Message, c string) -> (Message, Error) {
+        isValid, err = content_is_valid(m)
+        if err != nil || !isValid {
+            return Message{}, error(.CONTENT_COULD_NOT_BE_SET, "Failed to set content for this message")
+        }
+
+        return m, nil
+    }
+}
+
+const UserSignature struct {
+    user User
+
+    fn create(u User) -> UserSignature {
+        return UserSignature{user: u}
+    }
+}
+
+const Contract struct {
+    id i64
+    sender, receiver User
+    timeSent, timeReceived, timeSignedBySender, timeSignedByReceiver i64
+    sendersSignature,receiversSignatutre UserSignature
+    bothPartiesSigned bool
+
+    private fn set_contract_id(&c Contract) -> Contract {
+        c.id = random.rand_i64(math.MAX_I64 / 2, math.MAX_I64)
+        return c
+    }
+
+    fn create() -> Contract {
+        return Contract{}
+    }
+
+    fn set_sender(&c Contract, u User) -> Contract {
+        c.sender = u
+        return c
+    }
+
+    fn set_receiver(&c Contract, u User) -> Contract {
+        c.receiver = u
+        return c
+    }
+
+    fn can_send_contract(sender User, receiver User) -> bool {
+        mut canSend bool = false
+        if !User.check_if_blocked(sender, receiver) {canSend = true}
+
+        return canSend
+    }
+
+
+
+    fn set_signature(&c Contract, u User, party Party) -> (Contract, Error){
+        if u.autoContractSigningEnabled {
+            #strict
+            when party {
+                is .SENDER{
+                    c.sendersSignature = UserSignature.create(u)
+                }
+                is .RECEIVER {
+                    c.receiversSignatutre = user.Signature.create(u)
+                }
+            }
+        } otherwise {
+            _, result = get_signature_manual(u)
+            if result != nil {return Contract{}, error(.SENDER_UNABLE_TO_SIGN_CONTRACT, "This contract was not signed")}
+            #strict
+            when party {
+                is .SENDER{
+                    c.sendersSignature = UserSignature.create(u)
+                }
+                is .RECEIVER {
+                    c.receiversSignatutre = UserSignature.create(u)
+                }
+            }
+        }
+
+        return c, nil
+    }
+
+    private fn get_signature_manual(u User) -> (string, Error) {
+        mut result Error = nil
+        println("Please enter your password to signoff on this operation: ")
+        mut userInput = input()
+
+        if userInput != u.password {
+            result = error(.INCORRECT_PASSWORD_PROVIDED, "Incorrect password provided. Could not complete operation")
+        }
+
+        return userInput, result
+    }
+
+    fn set_times(&c Contract, party Party) -> Contract {
+        mut t = time.now()
+
+        #strict
+        when party {
+            is .SENDER {
+                c.timeSent = t
+                c.timeSignedBySender = t
+            }
+            is .RECEIVER {
+                c.timeReceived = t
+                c.timeSignedByReceiver = t
+            }
+        }
+        return c
+    }
+
+    private fn both_parties_signed(c Contract, sender User, receiver User) -> (bool, Error) {
+        mut bothSigned bool = false
+        mut err Error = nil
+
+        if c.sendersSignature.user.password == sender.password || c.receiversSignatutre.user.password == receiver.password {
+            bothSigned = true
+        } otherwise {
+            err = error(.ONE_OR_MORE_PARTIES_HAVE_NOT_SIGNED, "One or more parties in this operation have not signed. Operation failed")
+        }
+
+        return bothSigned, err
+    }
+
+    fn set_signed_status(&c Contract, sender User, receiver User) -> (Contract, Error) {
+        bothSigned, err = both_parties_signed(c, sender, receiver)
+        if err != nil || bothSigned == false {return Contract{}, err}
+        c.bothPartiesSigned =  true
+
+        return c, nil
+    }
+
+}
+
+const Party enum {
+    SENDER
+    RECEIVER
+}
+
+
+//Keep this for now to help make sense of lang bug above.
+//fn make(T generic) -> T {
+//    return new(T)
+//}
+
+fn make(T generic) -> T {
+    return new(T)^
+}
+
+#error_code
+const Idk_Error_Codes enum{
+    INVALID_USER_NAME
+    USERS_ALREADY_FRIENDS
+    INCORRECT_PASSWORD_PROVIDED
+    SENDER_UNABLE_TO_SIGN_CONTRACT
+    ONE_OR_MORE_PARTIES_HAVE_NOT_SIGNED
+    CONTENT_TOO_LONG
+    CONTENT_COULD_NOT_BE_SET
+    CANNOT_BLOCK_ALREADY_BLOCKED_USER
+    OPERATION_CANCELED_BY_USER
+    UNABLE_TO_REMOVE_FROM_BLOCK_LIST
+    CANNOT_REMOVE_FROM_FRIENDS_LIST
+}

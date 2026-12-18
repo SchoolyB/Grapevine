@@ -1,0 +1,74 @@
+import @net
+
+const PORT i64 = 8080
+const HOST string = "127.0.0.1"
+const PAYLOAD string = "Hello, from the Grapevine netcode!"
+const MAX_TIME_UNTIL_TIMEOUT i64 = 3000
+
+#error_code
+const NetCodeErrorCode enum {
+    FAILED_TO_LISTEN
+    BAD_CONNECTION
+    FAILED_TO_ACCEPT_LISTENER
+    FAILED_TO_CREATE_CLIENT_SOCKET
+    FAILED_TO_CREATE_SERVER_SOCKET
+    FAILED_TO_CREATE_LISTENER
+    FAILED_TO_SEND_PAYLOAD
+    FAILED_TO_RECEIVE_PAYLOAD
+}
+
+
+const GrapevineConnection struct {
+    serverListener net.Listener
+    clientSocket net.Socket
+    serverSocket net.Socket
+
+
+    fn create(&conn GrapevineConnection) -> (GrapevineConnection, Error) {
+        serverListener, listenErr = net.listen(PORT, HOST)
+        if listenErr != nil {return GrapevineConnection{}, error(.FAILED_TO_CREATE_LISTENER, "Failed to create listener")}
+
+        clientSocket, connectErr = net.connect(HOST, PORT)
+        net.set_timeout(clientSocket, MAX_TIME_UNTIL_TIMEOUT)
+        if connectErr != nil {return GrapevineConnection{}, error(.FAILED_TO_CREATE_CLIENT_SOCKET, "Failed to create client socket")}
+
+        serverSocket, acceptErr = net.accept(serverListener)
+        net.set_timeout(serverSocket, MAX_TIME_UNTIL_TIMEOUT)
+        if acceptErr != nil {return GrapevineConnection{}, error(.FAILED_TO_ACCEPT_LISTENER, "Failed to accept listener")}
+
+        conn.serverListener = serverListener
+        conn.clientSocket = clientSocket
+        conn.serverSocket = serverSocket
+
+        return conn, nil
+    }
+
+    fn kill(conn GrapevineConnection){
+        net.close(conn.serverListener)
+        net.close(conn.clientSocket)
+        net.close(conn.serverSocket)
+    }
+
+    fn send_payload(conn GrapevineConnection, payload string) -> (i64, Error) {
+        bytesSent, sendErr = net.send(conn.clientSocket, payload)
+        if sendErr != nil {return -1, error(.FAILED_TO_SEND_PAYLOAD, "Failed to send client payload over server")}
+
+        return bytesSent, nil
+    }
+
+    fn receive_payload(conn GrapevineConnection, payload string) -> (string, Error) {
+        receivedData, receiveErr = net.receive(conn.serverSocket, len(payload))
+        if receiveErr != nil {return "", error(.FAILED_TO_RECEIVE_PAYLOAD, "Failed to receive payload")}
+
+        return receivedData, nil
+    }
+}
+
+
+fn main(){
+    mut peer GrapevineConnection
+    conn , err = GrapevineConnection.create(peer)
+
+    mut bytesSent, sendErr = GrapevineConnection.send_payload(conn, PAYLOAD)
+    data, receiveError = GrapevineConnection.receive_payload(conn, PAYLOAD)
+}

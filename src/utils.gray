@@ -1,4 +1,4 @@
-import @arrays, @random, @time
+import @arrays, @random, @time, @net
 
 const CONTENT_LENGTH_MAX i64 = 10000
 const User struct {

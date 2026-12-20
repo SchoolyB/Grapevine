@@ -1,0 +1,71 @@
+import @net
+import "../../utils"
+
+const GrapevineClient struct {
+    clientSocket net.Socket
+
+    fn create(&gc GrapevineClient) -> (GrapevineClient, Error) {
+        clientSocket, connectErr = net.connect(utils.HOST, utils.PORT)
+        if connectErr != nil {
+            return GrapevineClient{}, error(.FAILED_TO_CREATE_CLIENT_SOCKET, "Failed to create client socket")
+        }
+
+        //net.set_timeout(clientSocket, utils.MAX_TIME_UNTIL_TIMEOUT)
+        gc.clientSocket = clientSocket
+
+        return gc, nil
+    }
+
+    fn kill(gc GrapevineClient) {
+        net.close(gc.clientSocket)
+    }
+
+    fn send_payload(gc GrapevineClient, payload string) -> (i64, Error) {
+        bytesSent, sendErr = net.send(gc.clientSocket, payload)
+        if sendErr != nil {
+            return -1, sendErr
+        }
+
+        return bytesSent, nil
+    }
+
+    fn receive_payload(gc GrapevineClient, maxBytes i64) -> (string, Error) {
+        receivedData, receiveErr = net.receive(gc.clientSocket, maxBytes)
+        if receiveErr != nil {
+            return "", error(.FAILED_TO_RECEIVE_PAYLOAD, "Failed to receive payload")
+        }
+
+        return receivedData, nil
+    }
+}
+
+//Possible bug/odd behavoir: With a server running in one and 2 other terminal open,
+//if you start a client in one terminal and send a message from it it goes through and prints in server temrinal
+//BUT if you then start a second client in 2nd temrinal and try sending a message nothing is printed in server terminal
+//SO then try sending a message from the 1st client and not BOTH that message from client 1 and cleint 2 show in server terminal.alias
+//this behavoir now continues on , i cannot send a message cleanly until the other client sends its message
+//Noticed that if I start both clients before either sends a message the bug isnt reporducable
+fn main(){
+    mut run i64 = 0
+    mut unallocated = GrapevineClient{}
+    mut gc, createErr = GrapevineClient.create(unallocated)
+
+    as_long_as run == 0 {
+        println("Please enter a message to send to the server")
+        mut msg = input()
+        bytesSent, sendErr = GrapevineClient.send_payload(gc, msg)
+        if sendErr != nil {
+            println(sendErr)
+        }
+
+
+        //Client to server code
+        //println("Now awating message FROM the server")
+        //mut data, receiveErr = GrapevineClient.receive_payload(gc, utils.CONTENT_LENGTH_MAX)
+        //run = 1
+        //if len(data) > 0 {
+        //    println("Data: ${data}")
+        //}
+        //GrapevineClient.kill(gc)
+    }
+}

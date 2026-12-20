@@ -1,6 +1,6 @@
 import @os, @io, @random, @math, @arrays
 
-import "./utils"
+import "./utils.gray"
 
 const User struct {
     id i64

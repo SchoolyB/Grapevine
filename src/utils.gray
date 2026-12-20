@@ -1,14 +1,30 @@
+//import "./users.gray" //Bug: Having this import casues incredible C warning AND Error leak. see below
+//{
+    //src/net/server/../../users.gray:60:108: warning: explicitly assigning value of variable of type 'GrayArena *' to itself [-Wself-assign]
+    //60 |         { GrayStruct_users_User _av = (*userB); { GrayArena *_esc = gray_default_arena; gray_default_arena = gray_default_arena; _av = ({ GrayStruct_users_User _ss17 = _av; GrayStruct_users_User _sd17 = _ss17; _sd17.username = gray_string_new(gray_default_arena, _ss17.username.data, _ss17.username.len); _sd17.password = gray_string_new(gray_default_arena, _ss17.password.data, _ss17.password.len); _sd17.friendsList = gray_array_copy(gray_default_arena, &_ss17.friendsList); _sd17.blockList = gray_array_copy(gray_default_arena, &_ss17.blockList); _sd17; }); gray_default_arena = _esc; } { GrayArray *_tgt = &(*userA).friendsList; if (_tgt->elem_size == 0) { _tgt->elem_size = sizeof(GrayStruct_users_User); _tgt->elem_kind = GRAY_ELEM_KIND_OF(GrayStruct_users_User); } gray_arrays_append(gray_default_arena, _tgt, &_av); } };
+    //    |                                                                                         ~~~~~~~~~~~~~~~~~~ ^ ~~~~~~~~~~~~~~~~~~
+    //src/net/server/../../users.gray:61:108: warning: explicitly assigning value of variable of type 'GrayArena *' to itself [-Wself-assign]
+    //61 |         { GrayStruct_users_User _av = (*userA); { GrayArena *_esc = gray_default_arena; gray_default_arena = gray_default_arena; _av = ({ GrayStruct_users_User _ss18 = _av; GrayStruct_users_User _sd18 = _ss18; _sd18.username = gray_string_new(gray_default_arena, _ss18.username.data, _ss18.username.len); _sd18.password = gray_string_new(gray_default_arena, _ss18.password.data, _ss18.password.len); _sd18.friendsList = gray_array_copy(gray_default_arena, &_ss18.friendsList); _sd18.blockList = gray_array_copy(gray_default_arena, &_ss18.blockList); _sd18; }); gray_default_arena = _esc; } { GrayArray *_tgt = &(*userB).friendsList; if (_tgt->elem_size == 0) { _tgt->elem_size = sizeof(GrayStruct_users_User); _tgt->elem_kind = GRAY_ELEM_KIND_OF(GrayStruct_users_User); } gray_arrays_append(gray_default_arena, _tgt, &_av); } };
+    //    |                                                                                         ~~~~~~~~~~~~~~~~~~ ^ ~~~~~~~~~~~~~~~~~~
+    //src/net/server/../../users.gray:97:107: warning: explicitly assigning value of variable of type 'GrayArena *' to itself [-Wself-assign]
+    //97 |         { GrayStruct_users_User _av = blockee; { GrayArena *_esc = gray_default_arena; gray_default_arena = gray_default_arena; _av = ({ GrayStruct_users_User _ss27 = _av; GrayStruct_users_User _sd27 = _ss27; _sd27.username = gray_string_new(gray_default_arena, _ss27.username.data, _ss27.username.len); _sd27.password = gray_string_new(gray_default_arena, _ss27.password.data, _ss27.password.len); _sd27.friendsList = gray_array_copy(gray_default_arena, &_ss27.friendsList); _sd27.blockList = gray_array_copy(gray_default_arena, &_ss27.blockList); _sd27; }); gray_default_arena = _esc; } { GrayArray *_tgt = &(*blocker).blockList; if (_tgt->elem_size == 0) { _tgt->elem_size = sizeof(GrayStruct_users_User); _tgt->elem_kind = GRAY_ELEM_KIND_OF(GrayStruct_users_User); } gray_arrays_append(gray_default_arena, _tgt, &_av); } };
+    //    |                                                                                        ~~~~~~~~~~~~~~~~~~ ^ ~~~~~~~~~~~~~~~~~~
+    //src/net/server/../../users.gray:110:35: error: initializing 'GrayStruct_users_User' (aka 'struct GrayStruct_users_User') with an expression of incompatible type 'GrayArray'
+    //110 |     if ((({ GrayStruct_users_User _av29 = blocker.blockList; gray_arrays_contains(&blockee.blockList, &_av29); })) || (({ GrayStruct_users_User _av30 = blockee.blockList; gray_arrays_contains(&blocker.blockList, &_av30); }))) {
+    //    |                                   ^       ~~~~~~~~~~~~~~~~~
+    //src/net/server/../../users.gray:110:145: error: initializing 'GrayStruct_users_User' (aka 'struct GrayStruct_users_User') with an expression of incompatible type 'GrayArray'
+    //110 |     if ((({ GrayStruct_users_User _av29 = blocker.blockList; gray_arrays_contains(&blockee.blockList, &_av29); })) || (({ GrayStruct_users_User _av30 = blockee.blockList; gray_arrays_contains(&blocker.blockList, &_av30); }))) {
+    //    |                                                                                                                                                 ^       ~~~~~~~~~~~~~~~~~
+    //3 warnings and 2 errors generated.
+    //gray: C compilation failed
+    //gray: generated C source at /var/folders/j2/cb3661p50sb4lyvmhbj9yhbc0000gn/T/gray-501/gray_gray_run_48485-0_48489-0.c
+//}
+
+
 const CONTENT_LENGTH_MAX i64 = 10000
-
-
-const UserSignature struct {
-    user User
-
-    fn create(u User) -> UserSignature {
-        return UserSignature{user: u}
-    }
-}
-
+const PORT i64 = 8080
+const HOST string = "127.0.0.1"
+const MAX_TIME_UNTIL_TIMEOUT i64 = 3000
 
 
 const Party enum {
@@ -39,4 +55,17 @@ const Idk_Error_Codes enum{
     OPERATION_CANCELED_BY_USER
     UNABLE_TO_REMOVE_FROM_BLOCK_LIST
     CANNOT_REMOVE_FROM_FRIENDS_LIST
+}
+
+
+#error_code
+const NetCodeErrorCode enum {
+    FAILED_TO_LISTEN
+    BAD_CONNECTION
+    FAILED_TO_ACCEPT_LISTENER
+    FAILED_TO_CREATE_CLIENT_SOCKET
+    FAILED_TO_CREATE_SERVER_SOCKET
+    FAILED_TO_CREATE_LISTENER
+    FAILED_TO_SEND_PAYLOAD
+    FAILED_TO_RECEIVE_PAYLOAD
 }

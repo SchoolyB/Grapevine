@@ -1,10 +1,20 @@
 import @math, @random, @time
 
+import "./utils.gray"
+
+const UserSignature struct {
+    user User
+
+    fn create(u User) -> UserSignature {
+        return UserSignature{user: u}
+    }
+}
+
 const Contract struct {
     id i64
     sender, receiver User
     timeSent, timeReceived, timeSignedBySender, timeSignedByReceiver i64
-    sendersSignature,receiversSignatutre UserSignature
+    sendersSignature,receiversSignatutre utils.UserSignature
     bothPartiesSigned bool
 
     private fn set_contract_id(&c Contract) -> Contract {

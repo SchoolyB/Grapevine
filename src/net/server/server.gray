@@ -1,0 +1,95 @@
+import @net
+import "../../utils"
+
+const GrapevineServer struct {
+    serverListener net.Listener
+
+    fn create(&gs GrapevineServer) -> (GrapevineServer, Error) {
+        serverListener, listenErr = net.listen(utils.PORT, utils.HOST)
+        if listenErr != nil {
+            return GrapevineServer{}, error(.FAILED_TO_CREATE_LISTENER, "Failed to create listener")
+        }
+
+        println("Listening on: ${utils.HOST}:${utils.PORT}")
+        println("serverListener: ${serverListener}")
+        gs.serverListener = serverListener
+
+        return gs, nil
+    }
+
+    fn accept(gs GrapevineServer) -> (GrapevineConnection, Error) {
+        serverSocket, acceptErr = net.accept(gs.serverListener)
+        if acceptErr != nil {
+            return GrapevineConnection{}, error(.FAILED_TO_ACCEPT_LISTENER, "Failed to accept connection")
+        }
+
+        //net.set_timeout(serverSocket, utils.MAX_TIME_UNTIL_TIMEOUT)
+
+        mut conn GrapevineConnection
+        conn.serverSocket = serverSocket
+
+        return conn, nil
+    }
+
+    fn kill(gs GrapevineServer) {
+        net.close(gs.serverListener)
+    }
+}
+
+const GrapevineConnection struct {
+    serverSocket net.Socket
+
+    fn send_payload(conn GrapevineConnection, payload string) -> (i64, Error) {
+        bytesSent, sendErr = net.send(conn.serverSocket, payload)
+        if sendErr != nil {
+            //return -1, error(.FAILED_TO_SEND_PAYLOAD, "Failed to send payload")
+            //TODO: update errors to send real net error codes but custom messages like so:
+            ////return -1, error(.sendErr.code, "Failed to send payload")
+        }
+
+        return bytesSent, nil
+    }
+
+
+    //Bug: When a default value such as `utils.CONTENT_LENGTH_MAX` is set for maxBytes, and thus that value is not being passed
+    //// in the `receive_payload()` function call below, the server times out automatically after about 5 seconds?
+    fn receive_payload(conn GrapevineConnection, maxBytes i64) -> (string, Error) {
+        receivedData, receiveErr = net.receive(conn.serverSocket, maxBytes)
+        if receiveErr != nil {
+            return "", error(.FAILED_TO_RECEIVE_PAYLOAD, "Failed to receive payload")
+        }
+
+        return receivedData, nil
+    }
+
+    fn kill(conn GrapevineConnection) {
+        net.close(conn.serverSocket)
+    }
+}
+
+fn main(){
+    mut msgCount i64 = 0
+    mut unallocated = GrapevineServer{}
+    mut gs, createErr = GrapevineServer.create(unallocated)
+    mut conn, acceptErr = GrapevineServer.accept(gs)
+
+    as_long_as msgCount != 100 {
+        mut data, receiveErr = GrapevineConnection.receive_payload(conn,utils.CONTENT_LENGTH_MAX)
+
+        if len(data) > 0 {
+            //Todo: size_of() only on types?!?!?! I dont rmemeber that being the case
+            msgCount += 1
+            println("Data: ${data}")
+        }
+
+
+        //Server to client code
+        //println("Please enter a message to send to the client")
+        //mut msg = input()
+        //mut bytesSent, sendErr = GrapevineConnection.send_payload(conn, msg)
+        //println("sendErr: ${sendErr}")
+        //println("Sent: ${bytesSent} bytes TO client from server")
+        //GrapevineConnection.kill(conn)
+        //GrapevineServer.kill(gs)
+    }
+}

@@ -1,0 +1,12 @@
+import "./src/net/server.gray"
+import "./src/utils.gray"
+import "./src/users.gray"
+import "./src/messages.gray"
+
+import @threads
+
+fn main(){
+    user, err = users.create_user_account()
+    if err != nil {println(err);exit()}
+    println(user)
+}

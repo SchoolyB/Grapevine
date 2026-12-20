@@ -1,0 +1,83 @@
+import @math, @random
+import "./utils.gray"
+
+using utils
+
+const Message struct {
+    id i64
+    sender, receiver utils.User
+    content string
+
+    fn create(sender utils.User, receiver utils.User, data string) -> Message {
+        mut m Message = Message{}
+
+        m = set_message_id(m)
+        m.sender = sender
+        m.receiver = receiver
+        m.content = data
+        return m
+    }
+
+    //called via netcode
+    fn send_message(user utils.User) -> string{
+        sender = user
+        receiver = choose_receiver()
+        content = get_content()
+        mut msg = Message.create(sender,receiver, content)
+        mut payload = "${msg}"
+
+        return payload
+    }
+
+
+    private fn get_content() -> string {
+        println("Please enter the message you want to send")
+        return input()
+    }
+
+    private fn choose_receiver() -> utils.User {
+        mut receiver string = ""
+        println("Please enter the name of the user you wish to choose this message to ")
+        receiver = input()
+
+        mut u = utils.User{username: receiver}
+
+        return u
+    }
+
+    private fn set_message_id(&m Message) -> Message{
+        m.id = random.rand_i64(math.MAX_I64 / 2, math.MAX_I64)
+        return m
+    }
+
+    fn set_party(&m Message, party Party, sender User, receiver User) -> Message {
+        #strict
+        when party {
+            is .SENDER {
+                m.sender = sender
+            }
+            is .RECEIVER {
+                m.receiver = receiver
+            }
+        }
+
+        return m
+    }
+
+    private fn content_is_valid(m Message) -> (bool, Error) {
+        mut isValid bool = true
+        mut err Error = nil
+        if len(m.content) > CONTENT_LENGTH_MAX {isValid = false; err = error(.CONTENT_TOO_LONG, "Provided content in message is longer than the max: ${CONTENT_LENGTH_MAX}")}
+        return isValid, err
+        //TODO: Add more content checks
+    }
+
+    fn set_content(&m Message, c string) -> (Message, Error) {
+        isValid, err = content_is_valid(m)
+        if err != nil || !isValid {
+            return Message{}, error(.CONTENT_COULD_NOT_BE_SET, "Failed to set content for this message")
+        }
+
+        return m, nil
+    }
+}

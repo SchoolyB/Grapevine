@@ -1,15 +1,136 @@
-import @os, @io, @random, @math
+import @os, @io, @random, @math, @arrays
+
 import "./utils"
 
-using utils
+const User struct {
+    id i64
+    username string
+    password string
+    friendsList [User]
+    blockList [User]
+    autoContractSigningEnabled bool
 
-fn main(){
-    user, err = create_user_account()
-    if err != nil {println(err);exit()}
-    println(user)
+    private fn set_user_id(&u User) -> User{
+        u.id = random.rand_i64(math.MAX_I64 / 2, math.MAX_I64)
+        return u
+    }
+
+    fn create(name string = "") -> User{
+        if name == "" {
+            return utils.make(User) //Lang level bug:
+            //Error message: in instantiation of generic function '.gray-lsp-76627-219-module_make' with T = .gray-lsp-76627-219-module_User
+            //Should mention that make() returns ^T not T so returning User(T) here is an error
+        }
+        //Bug: Getting:
+        //gray: internal compiler error while compiling 'src/users.gray': P0003: maximum recursion depth exceeded (10000 calls deep)
+        //gray: this is a bug in the Grayscale compiler, not in your program; please report it
+        //
+        //
+        //I think this is happening because I setting value of `id` to what set_user_id() returns but it returns type `user` NOT i64 which is what id expects
+        //Relevante code as follows:
+        //  private fn set_user_id(&u User) -> User{
+        //    u.id = random.rand_i64(math.MAX_I64 / 2, math.MAX_I64)
+        //    return u
+        //}
+        //mut u = User{id: set_user_id(u), username: name}
+        //OR the fact that I am declaring `u` and setting the id value for `u` at the same time is fucking it up. Possibly 2 bugs not being caught
+        ////I have indeed confirmed that declaring `u` and setting a value inside `u` on the same line was the casue of the bug.
+        //still need to handle the error in the Grayscale compilers properly
+
+        mut u = User{}
+        u = set_user_id(u)
+        u.username = name
+
+        return u
+    }
+
+    private fn are_friends(userA User, userB User) -> bool {
+        mut areFriends bool = false
+        if userA in userB.friendsList && userB in userA.friendsList {
+            areFriends = true
+        }
+
+        return areFriends
+    }
+
+    fn add_friend(&userA User, &userB User) -> Error {
+        mut err Error = nil
+
+        if !are_friends(userA, userB){
+            arrays.append(userA.friendsList, userB)
+            arrays.append(userB.friendsList, userA)
+        } otherwise {err = error(.USERS_ALREADY_FRIENDS, "User: ${userA.username} is already friends with ${userB.username}")}
+
+        return err
+    }
+
+    fn remove_friend(&userA User, &userB User) -> Error {
+        mut err Error = nil
+
+        if are_friends(userA, userB){
+            println("Removing user: ${userB.username} from your friends list")
+            arrays.remove(userA.friendsList, userB)
+            arrays.remove(userB.friendsList, userA)
+            println("Successfully removed user: ${userB.username} from your friends list")
+        } otherwise {err = error(.CANNOT_REMOVE_FROM_FRIENDS_LIST, "Cannot remove user: ${userB.username} from friends list as you are not friends currently")}
+
+        return err
+    }
+
+    fn fetch_friends_list(user User) -> [User] {
+        return user.friendsList
+    }
+
+    fn add_to_block_list(&blocker User, blockee User) -> (User, Error) {
+        mut err Error = nil
+
+        //Check #1 Already on block list?
+        if blockee in blocker.blockList {
+            println("User ${blockee.username} is already on your block list")
+            return blocker, error(.CANNOT_BLOCK_ALREADY_BLOCKED_USER,  "User ${blocker.username} Failed to block user ${blockee.username} as they are already blocked")
+        }
+        //TODO: Check #2: At some point going to need a check to make sure user exists
+        println("Are you sure you want to add user ${blockee.username} to your block list? y/n")
+        userInput = input()
+        if userInput == "y" {
+            println("Adding user: ${blockee.username} to your block list")
+            arrays.append(blocker.blockList, blockee)
+            println("User: ${blockee.username} has successfully been added to your block list")
+        } or userInput == "n" {
+            println("Canceling operation")
+            err = error(.OPERATION_CANCELED_BY_USER, "User: ${blocker.username} canceled operation to add ${blockee.username} to their block list")
+        }
+
+        return blocker, err
+    }
+
+    fn check_if_blocked(blocker User, blockee User) -> bool {
+        mut isBlocked bool = false
+        if blocker.blockList in blockee.blockList || blockee.blockList in blocker.blockList {
+            isBlocked = true
+        }
+
+        return isBlocked
+    }
+
+    fn remove_from_block_list(&blocker User, blockee User) -> (User, Error) {
+        mut err Error = nil
+        //First check if `blockee` actually on blockers block list
+        if check_if_blocked(blocker, blockee) {
+            println("Removing user: ${blockee.username} from your block list")
+            arrays.remove(blocker.blockList, blockee)
+            println("Successfully removed user: ${blockee.username} from your block list")
+        } otherwise {
+            println("Could not remove user: ${blockee.username} from you block list as they are not on it currently")
+            err =  error(.UNABLE_TO_REMOVE_FROM_BLOCK_LIST, "Failed to remove user: ${blockee.username} from blocklist as they are not on it currently")
+        }
+
+        return blocker, err
+    }
 }
 
-//----------------CORE USER FUNCTIONS
+
+
 fn create_user_account() -> (User, Error) {
     println("Please enter a username: ")
 
@@ -32,5 +153,4 @@ fn user_name_is_valid(name string) -> bool {
 
     return isValid
 }
-
 

@@ -1,0 +1,116 @@
+import @math, @random, @time
+
+const Contract struct {
+    id i64
+    sender, receiver User
+    timeSent, timeReceived, timeSignedBySender, timeSignedByReceiver i64
+    sendersSignature,receiversSignatutre UserSignature
+    bothPartiesSigned bool
+
+    private fn set_contract_id(&c Contract) -> Contract {
+        c.id = random.rand_i64(math.MAX_I64 / 2, math.MAX_I64)
+        return c
+    }
+
+    fn create() -> Contract {
+        return Contract{}
+    }
+
+    fn set_sender(&c Contract, u User) -> Contract {
+        c.sender = u
+        return c
+    }
+
+    fn set_receiver(&c Contract, u User) -> Contract {
+        c.receiver = u
+        return c
+    }
+
+    fn can_send_contract(sender User, receiver User) -> bool {
+        mut canSend bool = false
+        if !User.check_if_blocked(sender, receiver) {canSend = true}
+
+        return canSend
+    }
+
+
+
+    fn set_signature(&c Contract, u User, party Party) -> (Contract, Error){
+        if u.autoContractSigningEnabled {
+            #strict
+            when party {
+                is .SENDER{
+                    c.sendersSignature = UserSignature.create(u)
+                }
+                is .RECEIVER {
+                    c.receiversSignatutre = user.Signature.create(u)
+                }
+            }
+        } otherwise {
+            _, result = get_signature_manual(u)
+            if result != nil {return Contract{}, error(.SENDER_UNABLE_TO_SIGN_CONTRACT, "This contract was not signed")}
+            #strict
+            when party {
+                is .SENDER{
+                    c.sendersSignature = UserSignature.create(u)
+                }
+                is .RECEIVER {
+                    c.receiversSignatutre = UserSignature.create(u)
+                }
+            }
+        }
+
+        return c, nil
+    }
+
+    private fn get_signature_manual(u User) -> (string, Error) {
+        mut result Error = nil
+        println("Please enter your password to signoff on this operation: ")
+        mut userInput = input()
+
+        if userInput != u.password {
+            result = error(.INCORRECT_PASSWORD_PROVIDED, "Incorrect password provided. Could not complete operation")
+        }
+
+        return userInput, result
+    }
+
+    fn set_times(&c Contract, party Party) -> Contract {
+        mut t = time.now()
+
+        #strict
+        when party {
+            is .SENDER {
+                c.timeSent = t
+                c.timeSignedBySender = t
+            }
+            is .RECEIVER {
+                c.timeReceived = t
+                c.timeSignedByReceiver = t
+            }
+        }
+        return c
+    }
+
+    private fn both_parties_signed(c Contract, sender User, receiver User) -> (bool, Error) {
+        mut bothSigned bool = false
+        mut err Error = nil
+
+        if c.sendersSignature.user.password == sender.password || c.receiversSignatutre.user.password == receiver.password {
+            bothSigned = true
+        } otherwise {
+            err = error(.ONE_OR_MORE_PARTIES_HAVE_NOT_SIGNED, "One or more parties in this operation have not signed. Operation failed")
+        }
+
+        return bothSigned, err
+    }
+
+    fn set_signed_status(&c Contract, sender User, receiver User) -> (Contract, Error) {
+        bothSigned, err = both_parties_signed(c, sender, receiver)
+        if err != nil || bothSigned == false {return Contract{}, err}
+        c.bothPartiesSigned =  true
+
+        return c, nil
+    }
+
+}

@@ -1,8 +1,10 @@
-import @net
+import @net, @threads, @arrays
 import "../../utils"
 
 const GrapevineServer struct {
     serverListener net.Listener
+    activeConnections [GrapevineConnection]
+    activeRemotePorts [i64]
 
     fn create(&gs GrapevineServer) -> (GrapevineServer, Error) {
         serverListener, listenErr = net.listen(utils.PORT, utils.HOST)
@@ -17,6 +19,32 @@ const GrapevineServer struct {
         return gs, nil
     }
 
+    fn verify_connection_still_active(&conn GrapevineConnection) -> bool {
+        mut isActive bool = true
+
+        for_each c in conn.parentServer.activeConnections {
+            arrays.append(conn.parentServer.activeRemotePorts, c.serverSocket.remote_port)
+        }
+
+        if conn.serverSocket.remote_port !in conn.parentServer.activeRemotePorts {
+            isActive = false
+        }
+
+        return isActive
+    }
+
+    fn add_to_active_connections_list(&conn GrapevineConnection){
+        arrays.append(conn.parentServer.activeConnections, conn)
+    }
+
+    fn remove_from_active_connections_list(&conn GrapevineConnection){
+        arrays.remove(conn.parentServer.activeConnections, conn)
+    }
+
+    fn fetch_connection_remote_port(conn GrapevineConnection) -> i64 {
+        return conn.serverSocket.remote_port
+    }
+
     fn accept(gs GrapevineServer) -> (GrapevineConnection, Error) {
         serverSocket, acceptErr = net.accept(gs.serverListener)
         if acceptErr != nil {
@@ -26,18 +54,53 @@ const GrapevineServer struct {
         //net.set_timeout(serverSocket, utils.MAX_TIME_UNTIL_TIMEOUT)
 
         mut conn GrapevineConnection
+        conn.parentServer = gs
         conn.serverSocket = serverSocket
-
         return conn, nil
     }
 
     fn kill(gs GrapevineServer) {
         net.close(gs.serverListener)
     }
+
+    fn spawn_concurrent_receiver_thread(conn GrapevineConnection){
+        unsafe {
+            mut t = threads.spawn_arg(()GrapevineConnection.receive_payload_continuous, conn)
+            threads.detach(t)
+        }
+    }
+
+    //fn spawn_worker_thread(&conn GrapevineConnection){
+    //    unsafe {
+    //        mut t = threads.spawn_arg(()GrapevineServer.check_connection, conn) //This wont work for now...See bug comment at end of file
+    //        threads.detach(t)
+    //     }
+    //}
+
+
+    fn check_connection(&conn GrapevineConnection){
+        if !GrapevineServer.verify_connection_still_active(conn){
+            GrapevineServer.remove_from_active_connections_list(conn)
+            println("Lost connection with: ${conn}")
+        }
+    }
+
+
 }
 
 const GrapevineConnection struct {
+    parentServer GrapevineServer
     serverSocket net.Socket
+
+    fn receive_payload_continuous(conn GrapevineConnection){
+        mut constantIsSet bool = true
+
+        as_long_as constantIsSet {
+            mut data, receiveErr = GrapevineConnection.receive_payload(conn,utils.CONTENT_LENGTH_MAX)
+            if receiveErr != nil {constantIsSet = false}
+            println("Message Received: ${data}")
+        }
+    }
 
     fn send_payload(conn GrapevineConnection, payload string) -> (i64, Error) {
         bytesSent, sendErr = net.send(conn.serverSocket, payload)
@@ -50,8 +113,7 @@ const GrapevineConnection struct {
         return bytesSent, nil
     }
 
-
-    //Bug: When a default value such as `utils.CONTENT_LENGTH_MAX` is set for maxBytes, and thus that value is not being passed
+    //Bug: When a default value param such as `maxBytes i64 = utils.CONTENT_LENGTH_MAX` is set for maxBytes, and thus that value is not being passed
     //// in the `receive_payload()` function call below, the server times out automatically after about 5 seconds?
     fn receive_payload(conn GrapevineConnection, maxBytes i64) -> (string, Error) {
         receivedData, receiveErr = net.receive(conn.serverSocket, maxBytes)
@@ -67,20 +129,25 @@ const GrapevineConnection struct {
     }
 }
 
+
 fn main(){
-    mut msgCount i64 = 0
     mut unallocated = GrapevineServer{}
     mut gs, createErr = GrapevineServer.create(unallocated)
-    mut conn, acceptErr = GrapevineServer.accept(gs)
 
-    as_long_as msgCount != 100 {
-        mut data, receiveErr = GrapevineConnection.receive_payload(conn,utils.CONTENT_LENGTH_MAX)
+    if createErr != nil {
+        println(createErr)
+    }
 
-        if len(data) > 0 {
-            //Todo: size_of() only on types?!?!?! I dont rmemeber that being the case
-            msgCount += 1
-            println("Data: ${data}")
+    as_long_as true {
+        mut conn, acceptErr = GrapevineServer.accept(gs)
+
+        if acceptErr != nil {
+            println(acceptErr)
+            continue
         }
+
+        GrapevineServer.spawn_concurrent_receiver_thread(conn)
+        GrapevineServer.add_to_active_connections_list(conn)
 
 
         //Server to client code
@@ -93,3 +160,17 @@ fn main(){
         //GrapevineServer.kill(gs)
     }
 }
+
+
+
+
+//Language bug below: function that takes in mutable arg that is then passed to the function reference in `threads.spawn_arg()`
+//throws compile time error:  argument 2 of 'threads.spawn_arg': expected &i64, got i64
+//This is thrown even though both function signatures declare x as mut with &
+//unsafe fn foo(&x i64){
+//     mut t = threads.spawn_arg(()bar, x)
+//}
+//
+//fn bar(&x i64) {
+//    x += 1
+//}

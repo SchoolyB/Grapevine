@@ -17,25 +17,9 @@ const User struct {
 
     fn create(name string = "") -> User{
         if name == "" {
-            return utils.make(User) //Lang level bug:
-            //Error message: in instantiation of generic function '.gray-lsp-76627-219-module_make' with T = .gray-lsp-76627-219-module_User
-            //Should mention that make() returns ^T not T so returning User(T) here is an error
+            return utils.make(User)
         }
-        //Bug: Getting:
-        //gray: internal compiler error while compiling 'src/users.gray': P0003: maximum recursion depth exceeded (10000 calls deep)
-        //gray: this is a bug in the Grayscale compiler, not in your program; please report it
-        //
-        //
-        //I think this is happening because I setting value of `id` to what set_user_id() returns but it returns type `user` NOT i64 which is what id expects
-        //Relevante code as follows:
-        //  private fn set_user_id(&u User) -> User{
-        //    u.id = random.rand_i64(math.MAX_I64 / 2, math.MAX_I64)
-        //    return u
-        //}
-        //mut u = User{id: set_user_id(u), username: name}
-        //OR the fact that I am declaring `u` and setting the id value for `u` at the same time is fucking it up. Possibly 2 bugs not being caught
-        ////I have indeed confirmed that declaring `u` and setting a value inside `u` on the same line was the casue of the bug.
-        //still need to handle the error in the Grayscale compilers properly
+
 
         mut u = User{}
         u = set_user_id(u)

@@ -113,8 +113,7 @@ const GrapevineConnection struct {
         return bytesSent, nil
     }
 
-    //Bug: When a default value param such as `maxBytes i64 = utils.CONTENT_LENGTH_MAX` is set for maxBytes, and thus that value is not being passed
-    //// in the `receive_payload()` function call below, the server times out automatically after about 5 seconds?
+
     fn receive_payload(conn GrapevineConnection, maxBytes i64) -> (string, Error) {
         receivedData, receiveErr = net.receive(conn.serverSocket, maxBytes)
         if receiveErr != nil {
@@ -164,13 +163,3 @@ fn main(){
 
 
 
-//Language bug below: function that takes in mutable arg that is then passed to the function reference in `threads.spawn_arg()`
-//throws compile time error:  argument 2 of 'threads.spawn_arg': expected &i64, got i64
-//This is thrown even though both function signatures declare x as mut with &
-//unsafe fn foo(&x i64){
-//     mut t = threads.spawn_arg(()bar, x)
-//}
-//
-//fn bar(&x i64) {
-//    x += 1
-//}

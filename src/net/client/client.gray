@@ -39,12 +39,6 @@ const GrapevineClient struct {
     }
 }
 
-//Possible bug/odd behavoir: With a server running in one and 2 other terminal open,
-//if you start a client in one terminal and send a message from it it goes through and prints in server temrinal
-//BUT if you then start a second client in 2nd temrinal and try sending a message nothing is printed in server terminal
-//SO then try sending a message from the 1st client and not BOTH that message from client 1 and cleint 2 show in server terminal.alias
-//this behavoir now continues on , i cannot send a message cleanly until the other client sends its message
-//Noticed that if I start both clients before either sends a message the bug isnt reporducable
 fn main(){
     mut run i64 = 0
     mut unallocated = GrapevineClient{}

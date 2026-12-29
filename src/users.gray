@@ -20,7 +20,6 @@ const User struct {
             return utils.make(User)
         }
 
-
         mut u = User{}
         u = set_user_id(u)
         u.username = name
@@ -90,7 +89,7 @@ const User struct {
 
     fn check_if_blocked(blocker User, blockee User) -> bool {
         mut isBlocked bool = false
-        if blocker.blockList in blockee.blockList || blockee.blockList in blocker.blockList {
+        if blocker in blockee.blockList || blockee in blocker.blockList {
             isBlocked = true
         }
 

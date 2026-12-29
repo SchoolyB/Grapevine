@@ -1,5 +1,6 @@
-import @net
+import @net, @strings
 import "../../utils"
+import "../../users"
 
 const GrapevineClient struct {
     clientSocket net.Socket
@@ -37,6 +38,14 @@ const GrapevineClient struct {
 
         return receivedData, nil
     }
+
+    fn set_user_info_string(u users.User) -> string {
+        mut B = strings.builder()
+        strings.builder_append(B, string(u.id))
+        strings.builder_append(B, ",")
+        strings.builder_append(B, u.username)
+        return B.value
+    }
 }
 
 fn main(){
@@ -44,8 +53,15 @@ fn main(){
     mut unallocated = GrapevineClient{}
     mut gc, createErr = GrapevineClient.create(unallocated)
 
+    //User specific testing:
+    mut u = users.User.create("Bobby")
+    mut userInfo = GrapevineClient.set_user_info_string(u)
+    mut dataSent, userSendErr = GrapevineClient.send_payload(gc, userInfo)
+    if userSendErr != nil {println(userSendErr); GrapevineClient.kill(gc)}
+
+
     as_long_as run == 0 {
-        println("Please enter a message to send to the server")
+        println("Please enter a message to send to the server: ")
         mut msg = input()
         bytesSent, sendErr = GrapevineClient.send_payload(gc, msg)
         if sendErr != nil {
@@ -53,13 +69,6 @@ fn main(){
         }
 
 
-        //Client to server code
-        //println("Now awating message FROM the server")
-        //mut data, receiveErr = GrapevineClient.receive_payload(gc, utils.CONTENT_LENGTH_MAX)
-        //run = 1
-        //if len(data) > 0 {
-        //    println("Data: ${data}")
-        //}
         //GrapevineClient.kill(gc)
     }
 }

@@ -1,5 +1,5 @@
-
-
+import @strings, @strconv
+import "./users"
 
 const CONTENT_LENGTH_MAX i64 = 10000
 const PORT i64 = 8080
@@ -13,6 +13,17 @@ const Party enum {
 }
 
 
+fn parse_user_info_payload(payload string) -> [string]{
+    return strings.split(payload, ",")
+}
+
+fn serialize_user_data(&u users.User, data [string]) -> users.User {
+    convertedId, _ = strconv.to_i64(data[0])
+    u.id = convertedId
+    u.username = data[1]
+
+    return u
+}
 
 fn make(T generic) -> T {
     return new(T)^

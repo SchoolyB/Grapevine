@@ -1,6 +1,8 @@
-import @net, @threads, @arrays
+import @net, @threads, @arrays, @os
 import "../../utils"
+import "../../users"
 
+import @runtime
 const GrapevineServer struct {
     serverListener net.Listener
     activeConnections [GrapevineConnection]
@@ -12,25 +14,10 @@ const GrapevineServer struct {
             return GrapevineServer{}, error(.FAILED_TO_CREATE_LISTENER, "Failed to create listener")
         }
 
-        println("Listening on: ${utils.HOST}:${utils.PORT}")
-        println("serverListener: ${serverListener}")
+        println("Grapvine Server Listening On: ${utils.HOST}:${utils.PORT}\n")
         gs.serverListener = serverListener
 
         return gs, nil
-    }
-
-    fn verify_connection_still_active(&conn GrapevineConnection) -> bool {
-        mut isActive bool = true
-
-        for_each c in conn.parentServer.activeConnections {
-            arrays.append(conn.parentServer.activeRemotePorts, c.serverSocket.remote_port)
-        }
-
-        if conn.serverSocket.remote_port !in conn.parentServer.activeRemotePorts {
-            isActive = false
-        }
-
-        return isActive
     }
 
     fn add_to_active_connections_list(&conn GrapevineConnection){
@@ -45,17 +32,21 @@ const GrapevineServer struct {
         return conn.serverSocket.remote_port
     }
 
-    fn accept(gs GrapevineServer) -> (GrapevineConnection, Error) {
+    //Possible language level bug here: A default value struct that is empty erases whatever data of a value is actually passed even if said value is not blank
+    //fn accept(gs GrapevineServer, u users.User = users.User{}) -> (GrapevineConnection, Error) { //keep me until bug investigated :)
+    fn accept(gs GrapevineServer, u users.User) -> (GrapevineConnection, Error) {
         serverSocket, acceptErr = net.accept(gs.serverListener)
         if acceptErr != nil {
             return GrapevineConnection{}, error(.FAILED_TO_ACCEPT_LISTENER, "Failed to accept connection")
         }
 
-        //net.set_timeout(serverSocket, utils.MAX_TIME_UNTIL_TIMEOUT)
-
-        mut conn GrapevineConnection
+        mut conn = GrapevineConnection{}
+        //Fucking voodoo, this is so goddamn stupid but has to be done for now
+        conn.owner = u
         conn.parentServer = gs
         conn.serverSocket = serverSocket
+        println("New user: ${conn.owner.username} connected to server")
+
         return conn, nil
     }
 
@@ -63,34 +54,20 @@ const GrapevineServer struct {
         net.close(gs.serverListener)
     }
 
-    fn spawn_concurrent_receiver_thread(conn GrapevineConnection){
+
+    //T = Type V = VALUE
+    fn spawn_thread_and_work(&T generic, V T, funcRef func){
         unsafe {
-            mut t = threads.spawn_arg(()GrapevineConnection.receive_payload_continuous, conn)
+            mut t = threads.spawn_arg(funcRef, V)
             threads.detach(t)
-        }
+         }
     }
-
-    //fn spawn_worker_thread(&conn GrapevineConnection){
-    //    unsafe {
-    //        mut t = threads.spawn_arg(()GrapevineServer.check_connection, conn) //This wont work for now...See bug comment at end of file
-    //        threads.detach(t)
-    //     }
-    //}
-
-
-    fn check_connection(&conn GrapevineConnection){
-        if !GrapevineServer.verify_connection_still_active(conn){
-            GrapevineServer.remove_from_active_connections_list(conn)
-            println("Lost connection with: ${conn}")
-        }
-    }
-
-
 }
 
 const GrapevineConnection struct {
     parentServer GrapevineServer
     serverSocket net.Socket
+    owner users.User
 
     fn receive_payload_continuous(conn GrapevineConnection){
         mut constantIsSet bool = true
@@ -98,7 +75,7 @@ const GrapevineConnection struct {
         as_long_as constantIsSet {
             mut data, receiveErr = GrapevineConnection.receive_payload(conn,utils.CONTENT_LENGTH_MAX)
             if receiveErr != nil {constantIsSet = false}
-            println("Message Received: ${data}")
+            println("User '${conn.owner.username}' sent: ${data}")
         }
     }
 
@@ -112,7 +89,6 @@ const GrapevineConnection struct {
 
         return bytesSent, nil
     }
-
 
     fn receive_payload(conn GrapevineConnection, maxBytes i64) -> (string, Error) {
         receivedData, receiveErr = net.receive(conn.serverSocket, maxBytes)
@@ -129,6 +105,10 @@ const GrapevineConnection struct {
 }
 
 
+fn await_user_action(action string){
+
+}
+
 fn main(){
     mut unallocated = GrapevineServer{}
     mut gs, createErr = GrapevineServer.create(unallocated)
@@ -138,28 +118,33 @@ fn main(){
     }
 
     as_long_as true {
-        mut conn, acceptErr = GrapevineServer.accept(gs)
+            mut conn, acceptErr = GrapevineServer.accept(gs, users.User{})
+            if acceptErr != nil {
+                println(acceptErr)
+                continue
+            }
 
-        if acceptErr != nil {
-            println(acceptErr)
-            continue
+            //Set up a user per connection
+            mut newUser = users.User{}
+            mut userPayload, receiveErr = GrapevineConnection.receive_payload(conn, utils.CONTENT_LENGTH_MAX)
+            if receiveErr != nil {
+                GrapevineConnection.kill(conn)
+                continue
+            }
+
+            mut parsedPayload = utils.parse_user_info_payload(userPayload)
+            conn.owner = utils.serialize_user_data(newUser, parsedPayload)
+
+            println("New user: ${conn.owner.username} id: ${conn.owner.id} connected to server")
+
+            //General chat room accepting any number of clients
+            GrapevineServer.add_to_active_connections_list(conn)
+            GrapevineServer.spawn_thread_and_work(GrapevineConnection,conn,()GrapevineConnection.receive_payload_continuous)
+
+            //GrapevineConnection.kill(conn)
+            //GrapevineServer.kill(gs)
         }
-
-        GrapevineServer.spawn_concurrent_receiver_thread(conn)
-        GrapevineServer.add_to_active_connections_list(conn)
-
-
-        //Server to client code
-        //println("Please enter a message to send to the client")
-        //mut msg = input()
-        //mut bytesSent, sendErr = GrapevineConnection.send_payload(conn, msg)
-        //println("sendErr: ${sendErr}")
-        //println("Sent: ${bytesSent} bytes TO client from server")
-        //GrapevineConnection.kill(conn)
-        //GrapevineServer.kill(gs)
-    }
 }
-
 
 
 
